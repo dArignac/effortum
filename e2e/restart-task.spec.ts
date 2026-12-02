@@ -116,10 +116,10 @@ test.describe("Restart Task Action (#224, #291)", () => {
     ).toHaveValue("Project Alpha");
 
     // Click Restart Task on Project Beta while Alpha is running
-    const betaRow = taskRows.nth(1);
-    await expect(betaRow.locator("td").nth(3).locator("input")).toHaveValue(
-      "Project Beta",
-    );
+    const betaRow = taskRows.filter({
+      has: page.locator('td:nth-child(4) input[value="Project Beta"]'),
+    });
+    await expect(betaRow).toHaveCount(1);
     await betaRow.getByRole("button", { name: "Restart Task" }).click();
     await expect(
       page.getByText("Task started successfully!").first(),
@@ -243,10 +243,10 @@ test.describe("Restart Task Action (#224, #291)", () => {
     await expect(page.getByText("Task started successfully!")).toBeVisible();
 
     // Switch to Beta
-    const betaRow = taskRows.nth(1);
-    await expect(betaRow.locator("td").nth(3).locator("input")).toHaveValue(
-      "Project Beta",
-    );
+    const betaRow = taskRows.filter({
+      has: page.locator('td:nth-child(4) input[value="Project Beta"]'),
+    });
+    await expect(betaRow).toHaveCount(1);
     await betaRow.getByRole("button", { name: "Restart Task" }).click();
     await expect(
       page.getByText("Task started successfully!").first(),
