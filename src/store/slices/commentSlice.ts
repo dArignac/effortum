@@ -17,6 +17,16 @@ function extractUniqueSortedComments(
   );
 }
 
+function mapToNullProtoRecord<T>(
+  map: ReadonlyMap<string, T>,
+): Record<string, T> {
+  const result = Object.create(null) as Record<string, T>;
+  for (const [key, value] of map) {
+    result[key] = value;
+  }
+  return result;
+}
+
 export const createCommentSlice = (set: StoreSet, get: StoreGet) => ({
   /**
    * Returns distinct, non-empty task comments for a project to feed autocomplete.
@@ -42,14 +52,14 @@ export const createCommentSlice = (set: StoreSet, get: StoreGet) => ({
   getTaskCommentCountsForProject: async (projectId: string) => {
     const tasks = await db.tasks.where("projectId").equals(projectId).toArray();
 
-    const counts: Record<string, number> = {};
+    const counts = new Map<string, number>();
     for (const task of tasks) {
       const comment = (task.comment ?? "").trim();
       if (comment) {
-        counts[comment] = (counts[comment] ?? 0) + 1;
+        counts.set(comment, (counts.get(comment) ?? 0) + 1);
       }
     }
-    return counts;
+    return mapToNullProtoRecord(counts);
   },
 
   /**
@@ -58,7 +68,7 @@ export const createCommentSlice = (set: StoreSet, get: StoreGet) => ({
   getTaskCommentHoursForProject: async (projectId: string) => {
     const tasks = await db.tasks.where("projectId").equals(projectId).toArray();
 
-    const secondsByComment: Record<string, number> = {};
+    const secondsByComment = new Map<string, number>();
     for (const task of tasks) {
       const comment = (task.comment ?? "").trim();
       if (!comment || !task.timeEnd) {
@@ -70,17 +80,19 @@ export const createCommentSlice = (set: StoreSet, get: StoreGet) => ({
       const diffInSeconds = endTime.diff(startTime, "second");
 
       if (diffInSeconds > 0) {
-        secondsByComment[comment] =
-          (secondsByComment[comment] ?? 0) + diffInSeconds;
+        secondsByComment.set(
+          comment,
+          (secondsByComment.get(comment) ?? 0) + diffInSeconds,
+        );
       }
     }
 
-    return Object.fromEntries(
-      Object.entries(secondsByComment).map(([comment, totalSeconds]) => [
-        comment,
-        totalSeconds / 3600,
-      ]),
-    );
+    const hoursByComment = new Map<string, number>();
+    for (const [comment, totalSeconds] of secondsByComment) {
+      hoursByComment.set(comment, totalSeconds / 3600);
+    }
+
+    return mapToNullProtoRecord(hoursByComment);
   },
 
   /**
