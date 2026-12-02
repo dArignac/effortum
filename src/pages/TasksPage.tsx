@@ -1,7 +1,8 @@
+import { MoveTaskModal } from "@/components/MoveTaskModal";
 import { useEffortumStore } from "@/store";
 import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type CommentRow = {
   original: string;
@@ -33,7 +34,15 @@ export function TasksPage() {
   );
   const [commentRows, setCommentRows] = useState<CommentRow[]>([]);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
+  const [movingTaskComment, setMovingTaskComment] = useState<string | null>(
+    null,
+  );
   const isSavingRef = useRef(false);
+
+  const selectedProject = useMemo(
+    () => projects.find((project) => project.id === selectedProjectId) ?? null,
+    [projects, selectedProjectId],
+  );
 
   const projectOptions = useMemo(
     () =>
@@ -51,45 +60,46 @@ export function TasksPage() {
     }
   }, [loadFromIndexedDb, projects.length]);
 
-  useEffect(() => {
-    const loadComments = async () => {
-      if (!selectedProjectId) {
-        setCommentRows([]);
-        return;
-      }
+  const loadComments = useCallback(async () => {
+    if (!selectedProjectId) {
+      setCommentRows([]);
+      return;
+    }
 
-      try {
-        const [comments, commentCounts, commentHours] = await Promise.all([
-          getUniqueTaskCommentsForProject(selectedProjectId),
-          getTaskCommentCountsForProject(selectedProjectId),
-          getTaskCommentHoursForProject(selectedProjectId),
-        ]);
+    try {
+      const [comments, commentCounts, commentHours] = await Promise.all([
+        getUniqueTaskCommentsForProject(selectedProjectId),
+        getTaskCommentCountsForProject(selectedProjectId),
+        getTaskCommentHoursForProject(selectedProjectId),
+      ]);
 
-        setCommentRows(
-          comments.map((comment) => ({
-            original: comment,
-            current: comment,
-            taskCount: commentCounts[comment] ?? 0,
-            spentHours: commentHours[comment] ?? 0,
-          })),
-        );
-      } catch {
-        notifications.show({
-          message: "Failed to load task comments.",
-          color: "red",
-          "data-testid": "toast-task-comment-load-error",
-        });
-        setCommentRows([]);
-      }
-    };
-
-    void loadComments();
+      setCommentRows(
+        comments.map((comment) => ({
+          original: comment,
+          current: comment,
+          taskCount: commentCounts[comment] ?? 0,
+          spentHours: commentHours[comment] ?? 0,
+        })),
+      );
+    } catch {
+      notifications.show({
+        message: "Failed to load task comments.",
+        color: "red",
+        "data-testid": "toast-task-comment-load-error",
+      });
+      setCommentRows([]);
+    }
   }, [
     selectedProjectId,
     getTaskCommentCountsForProject,
     getTaskCommentHoursForProject,
     getUniqueTaskCommentsForProject,
   ]);
+
+  useEffect(() => {
+    setMovingTaskComment(null);
+    void loadComments();
+  }, [loadComments]);
 
   const saveComment = async (index: number) => {
     if (!selectedProjectId || isSavingRef.current) {
@@ -242,15 +252,33 @@ export function TasksPage() {
               <Button
                 data-testid={`button-save-task-comment-${index}`}
                 miw={84}
+                style={{ flex: "0 0 auto" }}
                 disabled={isDisabled}
                 loading={savingIndex === index}
                 onClick={() => saveComment(index)}
               >
                 Save
               </Button>
+              <Button
+                data-testid={`button-move-task-${index}`}
+                variant="default"
+                miw={84}
+                style={{ flex: "0 0 auto" }}
+                disabled={savingIndex !== null}
+                onClick={() => setMovingTaskComment(row.original)}
+              >
+                Move
+              </Button>
             </Group>
           );
         })}
+
+      <MoveTaskModal
+        sourceProject={selectedProject}
+        taskComment={movingTaskComment}
+        onClose={() => setMovingTaskComment(null)}
+        onMoved={loadComments}
+      />
     </Stack>
   );
 }

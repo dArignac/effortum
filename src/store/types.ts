@@ -57,6 +57,11 @@ export interface EffortumStore {
     oldComment: string,
     newComment: string,
   ) => Promise<void>;
+  moveTaskCommentToProject: (
+    sourceProjectId: string,
+    targetProjectId: string,
+    comment: string,
+  ) => Promise<void>;
 
   addProject: (project: Project) => Promise<void>;
   updateProjectName: (id: string, name: string) => Promise<void>;
