@@ -3,6 +3,12 @@ import type { ReactNode } from "react";
 
 const changelogEntries = [
   {
+    version: "0.23.1",
+    description: [
+      "Fixes missing tasks when navigating to an active running task's date from the active task warning alert (#296).",
+    ],
+  },
+  {
     version: "0.23.0",
     description: [
       "Allows starting a task while another task is running, automatically stopping the active task (#291).",

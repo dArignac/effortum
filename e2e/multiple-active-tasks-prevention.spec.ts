@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { getTodayIso, getYesterdayIso } from "./utils";
 
 test.describe("Multiple Active Tasks Prevention (#217)", () => {
   test("prevents starting a new active task when an active task is already running, shows alert and running task additionally", async ({
@@ -155,5 +156,92 @@ test.describe("Multiple Active Tasks Prevention (#217)", () => {
     await expect(
       page.locator('text="End time is required while another task is running"'),
     ).toBeVisible({ timeout: 5000 });
+  });
+
+  test("shows all booked and active tasks when navigating via Go to date from active task alert (#296)", async ({
+    page,
+  }) => {
+    const todayIso = getTodayIso();
+    const yesterdayIso = getYesterdayIso();
+
+    await page.goto("/");
+    await expect(page.getByTestId("task-list-table")).toBeVisible();
+
+    // 1. Add a completed (booked) task on yesterday
+    await page.getByTestId("add-entry-input-date").click();
+    await page.getByRole("button", { name: "Yesterday" }).click();
+    await page.getByTestId("add-entry-input-start-time").fill("08:00");
+    await page.getByTestId("add-entry-input-end-time").fill("09:30");
+    await page.getByTestId("add-entry-input-project").fill("Booked Project");
+    await page
+      .getByTestId("add-entry-input-comment")
+      .fill("Morning booked work");
+    await page.getByTestId("button-add-task").click();
+    await expect(page.getByTestId("button-add-task")).toBeVisible({
+      timeout: 5000,
+    });
+
+    // 2. Add an active running task on yesterday
+    await page.getByTestId("add-entry-input-date").click();
+    await page.getByRole("button", { name: "Yesterday" }).click();
+    await page.getByTestId("add-entry-input-start-time").fill("10:00");
+    await page.getByTestId("add-entry-input-end-time").clear();
+    await page.getByTestId("add-entry-input-project").fill("Active Project");
+    await page.getByTestId("add-entry-input-comment").fill("Ongoing work");
+    await page.getByTestId("button-add-task").click();
+
+    // 3. Switch calendar to today
+    await page.getByTestId(`summary-date-day-${todayIso}`).click();
+    await page.getByTestId(`summary-date-day-${todayIso}`).click();
+
+    await expect(page.getByTestId("active-task-alert")).toBeVisible();
+    await expect(
+      page.getByTestId("button-go-to-active-task-date"),
+    ).toContainText(`Go to ${yesterdayIso}`);
+    await expect(page.locator('[data-testid^="task-row-"]')).toHaveCount(0);
+
+    // 4. Click "Go to <yesterday>" in the active task alert
+    await page.getByTestId("button-go-to-active-task-date").click();
+
+    await expect(page.getByTestId("active-task-alert")).not.toBeVisible();
+    await expect(page.getByTestId("active-running-task-row")).not.toBeVisible();
+
+    // Both the booked task and the active task from yesterday must be displayed
+    const rows = page.locator('[data-testid^="task-row-"]');
+    await expect(rows).toHaveCount(2);
+
+    const bookedRow = rows.nth(0);
+    await expect(
+      bookedRow.getByTestId(`date-selection-${yesterdayIso}`),
+    ).toHaveText(yesterdayIso);
+    await expect(bookedRow.locator("td").nth(3).locator("input")).toHaveValue(
+      "Booked Project",
+    );
+    await expect(bookedRow.locator("td").nth(4).locator("input")).toHaveValue(
+      "Morning booked work",
+    );
+
+    const activeRow = rows.nth(1);
+    await expect(
+      activeRow.getByTestId(`date-selection-${yesterdayIso}`),
+    ).toHaveText(yesterdayIso);
+    await expect(activeRow.locator("td").nth(3).locator("input")).toHaveValue(
+      "Active Project",
+    );
+    await expect(activeRow.locator("td").nth(4).locator("input")).toHaveValue(
+      "Ongoing work",
+    );
+    await expect(
+      activeRow.locator('[data-testid^="button-stop-task-"]'),
+    ).toBeVisible();
+
+    // Summary must also reflect yesterday's booked and active tasks
+    await expect(
+      page.getByTestId("button-copy-comments-Booked Project"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("button-copy-comments-Active Project"),
+    ).toBeVisible();
+    await expect(page.getByTestId("summary-sum-value")).toHaveText("01:30");
   });
 });

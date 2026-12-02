@@ -1,5 +1,5 @@
 import { Task } from "@/models/Task";
-import { db } from "@/store";
+import { db } from "@/store/db";
 import { isRunningTask } from "@/utils/time";
 
 /**
