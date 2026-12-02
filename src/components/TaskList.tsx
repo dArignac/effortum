@@ -39,9 +39,7 @@ export function TaskList() {
   const selectedDateRange = useEffortumStore(
     (state) => state.selectedDateRange,
   );
-  const setSelectedDateRange = useEffortumStore(
-    (state) => state.setSelectedDateRange,
-  );
+  const selectDateRange = useEffortumStore((state) => state.selectDateRange);
   const isDataLoading = useEffortumStore((state) => state.isDataLoading);
   const updateTask = useEffortumStore((state) => state.updateTask);
   const setEndTimeOfLastStoppedTask = useEffortumStore(
@@ -81,7 +79,7 @@ export function TaskList() {
   };
 
   const handleGoToRunningTaskDate = (taskDate: string) => {
-    setSelectedDateRange([taskDate, taskDate]);
+    void selectDateRange([taskDate, taskDate]);
   };
 
   const sortedTasks = useMemo(() => {
