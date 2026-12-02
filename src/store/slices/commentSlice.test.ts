@@ -90,6 +90,52 @@ describe("createCommentSlice", () => {
     });
   });
 
+  it("getTaskCommentCountsForProject and getTaskCommentHoursForProject handle Object.prototype key names safely", async () => {
+    const set = vi.fn();
+    const get = vi.fn(() => ({ tasks: [] }));
+
+    const equals = vi.fn(() => ({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          id: "t1",
+          date: "2026-09-08",
+          timeStart: "09:00",
+          timeEnd: "10:00",
+          comment: "constructor",
+        },
+        {
+          id: "t2",
+          date: "2026-09-08",
+          timeStart: "10:00",
+          timeEnd: "10:30",
+          comment: "toString",
+        },
+        {
+          id: "t3",
+          date: "2026-09-08",
+          timeStart: "10:30",
+          timeEnd: "",
+          comment: "__proto__",
+        },
+      ]),
+    }));
+    mockDb.tasks.where.mockReturnValue({ equals });
+
+    const slice = createCommentSlice(set as never, get as never);
+
+    const counts = await slice.getTaskCommentCountsForProject("p1");
+    expect(Object.getPrototypeOf(counts)).toBeNull();
+    expect(counts["constructor"]).toBe(1);
+    expect(counts["toString"]).toBe(1);
+    expect(counts["__proto__"]).toBe(1);
+
+    const hours = await slice.getTaskCommentHoursForProject("p1");
+    expect(Object.getPrototypeOf(hours)).toBeNull();
+    expect(hours["constructor"]).toBe(1);
+    expect(hours["toString"]).toBe(0.5);
+    expect(hours["__proto__"]).toBeUndefined();
+  });
+
   it("renameTaskCommentForProject rejects conflicts", async () => {
     const set = vi.fn();
     const get = vi.fn(() => ({ tasks: [] }));

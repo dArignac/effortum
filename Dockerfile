@@ -2,7 +2,7 @@ FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc12928
 WORKDIR /app
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
-RUN npm install --global corepack@latest
+RUN npm install --global corepack@0.36.0
 RUN corepack enable pnpm
 
 FROM base AS deps
