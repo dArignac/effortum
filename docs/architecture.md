@@ -58,6 +58,10 @@ erDiagram
 
 ## Runtime Structure
 
+- Server/HTTP boundary: `vite.config.ts` configures Nitro `routeRules` to attach baseline HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`,
+  `X-XSS-Protection`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, and static-asset CSP) across all
+  responses, while `src/start.ts` (`startInstance`) registers request middleware that generates a per-request cryptographic CSP nonce passed into `getRouter`
+  (`src/router.tsx`) for HTML document responses.
 - UI layer: routes (`src/routes`) render pages (`src/pages`) composed from reusable components (`src/components`), including the Projects page for
   alphabetically ordered project renaming with per-row save controls and project deletion (supporting zero-task deletion or modal-based task deletion/migration
   with comment conflict checks), the Budgets page (`BudgetsPage`) for per-project time-bounded budget management, and the Tasks page (`TasksPage`) for
