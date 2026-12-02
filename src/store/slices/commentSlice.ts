@@ -131,4 +131,70 @@ export const createCommentSlice = (set: StoreSet, get: StoreGet) => ({
     const tasks = await db.tasks.toArray();
     set({ tasks });
   },
+
+  /**
+   * Moves all tasks matching a trimmed comment from a source project to an existing target project.
+   */
+  moveTaskCommentToProject: async (
+    sourceProjectId: string,
+    targetProjectId: string,
+    comment: string,
+  ) => {
+    const normalizedComment = comment.trim();
+    if (!normalizedComment) {
+      throw new Error("COMMENT_REQUIRED");
+    }
+
+    if (!targetProjectId) {
+      throw new Error("TARGET_PROJECT_REQUIRED");
+    }
+
+    if (sourceProjectId === targetProjectId) {
+      throw new Error("CANNOT_MOVE_TO_SAME_PROJECT");
+    }
+
+    const projects = get().projects;
+    const sourceProject = projects.find((p) => p.id === sourceProjectId);
+    if (!sourceProject) {
+      throw new Error("SOURCE_PROJECT_NOT_FOUND");
+    }
+
+    const targetProject = projects.find((p) => p.id === targetProjectId);
+    if (!targetProject) {
+      throw new Error("TARGET_PROJECT_NOT_FOUND");
+    }
+
+    const targetTasks = await db.tasks
+      .where("projectId")
+      .equals(targetProjectId)
+      .toArray();
+
+    const hasConflict = targetTasks.some(
+      (task) => (task.comment ?? "").trim() === normalizedComment,
+    );
+    if (hasConflict) {
+      throw new Error("TASK_ALREADY_EXISTS_IN_TARGET");
+    }
+
+    const sourceTasks = await db.tasks
+      .where("projectId")
+      .equals(sourceProjectId)
+      .toArray();
+
+    const tasksToMove = sourceTasks.filter(
+      (task) => (task.comment ?? "").trim() === normalizedComment,
+    );
+
+    await db.transaction("rw", db.tasks, async () => {
+      for (const task of tasksToMove) {
+        await db.tasks.update(task.id, {
+          projectId: targetProject.id,
+          project: targetProject.name,
+        });
+      }
+    });
+
+    const tasks = await db.tasks.toArray();
+    set({ tasks });
+  },
 });

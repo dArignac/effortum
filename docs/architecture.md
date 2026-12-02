@@ -60,8 +60,8 @@ erDiagram
 
 - UI layer: routes (`src/routes`) render pages (`src/pages`) composed from reusable components (`src/components`), including the Projects page for
   alphabetically ordered project renaming with per-row save controls and project deletion (supporting zero-task deletion or modal-based task deletion/migration
-  with comment conflict checks), the Budgets page (`BudgetsPage`) for per-project time-bounded budget management, and the Tasks page for per-project
-  task-comment management.
+  with comment conflict checks), the Budgets page (`BudgetsPage`) for per-project time-bounded budget management, and the Tasks page (`TasksPage`) for
+  per-project task-comment management (renaming task comments and moving tasks between projects via `MoveTaskModal`).
 - State layer: `src/store.ts` is a thin facade that re-exports the composed store from `src/store/index.ts`. The composed store is organized into focused slices
   under `src/store/slices`: `taskSlice`, `projectSlice`, `budgetSlice`, `commentSlice`, `settingsOvertimeSlice`, `uiSlice`, and `loadingMigrationSlice`. This
   keeps domain logic isolated while preserving a single Zustand store for consumers.
@@ -82,7 +82,7 @@ erDiagram
 - Comment suggestions are derived from persisted `task.comment` values; no dedicated comment entity is used.
 - Project and comment autocomplete dropdowns in task entry and row editing (`AddEntryRow` and `TaskListRow`) are ordered by most recently used first across full
   IndexedDB task history (with unused projects and identical-timestamp ties ordered case-insensitively alphabetically), while management views (`ProjectsPage`,
-  `TasksPage`, and `DeleteProjectModal`) retain alphabetical ordering.
+  `TasksPage`, `DeleteProjectModal`, and `MoveTaskModal`) retain alphabetical ordering.
 - Project deletion requires handling associated tasks: zero-task projects can be deleted directly with confirmation; task-bearing projects require choosing
   between permanently deleting associated tasks or reassigning them to a destination project. Project budgets belonging to the deleted project follow the same
   action (deleted when tasks are deleted or when the project has no tasks, and moved to the destination project when tasks are moved).
@@ -95,7 +95,11 @@ erDiagram
   selected date range (or the budget end date, whichever is earlier). The project allocation percentage checkbox is labeled `Project allocation (%)`. Summary
   percentage formatting is standardized without space (`X%`). When `List by task` is checked or when overlapping budget hours equal zero, the depletion
   indicator is hidden.
-- Moving tasks checks for conflicting task comments between projects, warning the user and guiding them to the Task Management page if needed.
+- Moving tasks during project deletion checks for conflicting task comments between projects, warning the user and guiding them to the Task Management page if
+  needed.
+- Moving individual tasks from the Tasks page (`MoveTaskModal` / `moveTaskCommentToProject`) updates `projectId` and `project` on all task instances matching
+  the trimmed comment in the source project while preserving `date`, `timeStart`, `timeEnd`, and `comment`, and prohibits moving if the target project already
+  contains a task with the same trimmed name.
 - Legacy project-name fields are kept during rollout for import/export compatibility and recovery.
 - Overtime and settings are single-record entities identified by fixed IDs.
 - Date filtering must normalize date-only and ISO datetime values for day-level comparisons.

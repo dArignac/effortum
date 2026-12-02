@@ -227,4 +227,156 @@ describe("createCommentSlice", () => {
       feature: 3.5,
     });
   });
+
+  describe("moveTaskCommentToProject", () => {
+    const projects = [
+      { id: "p1", name: "Project One" },
+      { id: "p2", name: "Project Two" },
+    ];
+
+    it("rejects blank comments", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+      const slice = createCommentSlice(set as never, get as never);
+
+      await expect(
+        slice.moveTaskCommentToProject("p1", "p2", "   "),
+      ).rejects.toThrow("COMMENT_REQUIRED");
+    });
+
+    it("rejects empty targetProjectId", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+      const slice = createCommentSlice(set as never, get as never);
+
+      await expect(
+        slice.moveTaskCommentToProject("p1", "", "task-a"),
+      ).rejects.toThrow("TARGET_PROJECT_REQUIRED");
+    });
+
+    it("rejects moving to the same project", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+      const slice = createCommentSlice(set as never, get as never);
+
+      await expect(
+        slice.moveTaskCommentToProject("p1", "p1", "task-a"),
+      ).rejects.toThrow("CANNOT_MOVE_TO_SAME_PROJECT");
+    });
+
+    it("rejects when source project does not exist", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+      const slice = createCommentSlice(set as never, get as never);
+
+      await expect(
+        slice.moveTaskCommentToProject("missing", "p2", "task-a"),
+      ).rejects.toThrow("SOURCE_PROJECT_NOT_FOUND");
+    });
+
+    it("rejects when target project does not exist", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+      const slice = createCommentSlice(set as never, get as never);
+
+      await expect(
+        slice.moveTaskCommentToProject("p1", "missing", "task-a"),
+      ).rejects.toThrow("TARGET_PROJECT_NOT_FOUND");
+    });
+
+    it("rejects when target project already has a matching trimmed comment", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+
+      const equals = vi.fn(() => ({
+        toArray: vi
+          .fn()
+          .mockResolvedValue([{ id: "t-target", comment: " task-a " }]),
+      }));
+      mockDb.tasks.where.mockReturnValue({ equals });
+
+      const slice = createCommentSlice(set as never, get as never);
+
+      await expect(
+        slice.moveTaskCommentToProject("p1", "p2", "task-a"),
+      ).rejects.toThrow("TASK_ALREADY_EXISTS_IN_TARGET");
+
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(mockDb.tasks.update).not.toHaveBeenCalled();
+    });
+
+    it("moves all matching task instances updating only projectId and project and refreshes state", async () => {
+      const set = vi.fn();
+      const get = vi.fn(() => ({ projects, tasks: [] }));
+
+      const targetTasks: Array<{ id: string; comment: string }> = [
+        { id: "t-other", comment: "other-task" },
+      ];
+      const sourceTasks = [
+        {
+          id: "t1",
+          date: "2026-09-01",
+          timeStart: "09:00",
+          timeEnd: "10:00",
+          projectId: "p1",
+          project: "Project One",
+          comment: "task-a",
+        },
+        {
+          id: "t2",
+          date: "2026-09-02",
+          timeStart: "11:00",
+          timeEnd: "12:30",
+          projectId: "p1",
+          project: "Project One",
+          comment: " task-a ",
+        },
+        {
+          id: "t3",
+          date: "2026-09-02",
+          timeStart: "14:00",
+          timeEnd: "15:00",
+          projectId: "p1",
+          project: "Project One",
+          comment: "keep-me",
+        },
+      ];
+
+      mockDb.tasks.where.mockImplementation(() => ({
+        equals: vi.fn((projectId: string) => ({
+          toArray: vi
+            .fn()
+            .mockResolvedValue(projectId === "p2" ? targetTasks : sourceTasks),
+        })),
+      }));
+
+      mockDb.transaction.mockImplementation(
+        async (_mode: string, _tasks: unknown, fn: () => Promise<void>) => fn(),
+      );
+
+      const refreshedTasks = [
+        { ...sourceTasks[0], projectId: "p2", project: "Project Two" },
+        { ...sourceTasks[1], projectId: "p2", project: "Project Two" },
+        sourceTasks[2],
+        ...targetTasks,
+      ];
+      mockDb.tasks.toArray.mockResolvedValue(refreshedTasks);
+
+      const slice = createCommentSlice(set as never, get as never);
+
+      await slice.moveTaskCommentToProject("p1", "p2", "task-a");
+
+      expect(mockDb.transaction).toHaveBeenCalledTimes(1);
+      expect(mockDb.tasks.update).toHaveBeenCalledTimes(2);
+      expect(mockDb.tasks.update).toHaveBeenNthCalledWith(1, "t1", {
+        projectId: "p2",
+        project: "Project Two",
+      });
+      expect(mockDb.tasks.update).toHaveBeenNthCalledWith(2, "t2", {
+        projectId: "p2",
+        project: "Project Two",
+      });
+      expect(set).toHaveBeenCalledWith({ tasks: refreshedTasks });
+    });
+  });
 });

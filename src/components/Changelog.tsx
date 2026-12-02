@@ -3,6 +3,12 @@ import type { ReactNode } from "react";
 
 const changelogEntries = [
   {
+    version: "0.24.0",
+    description: [
+      "Adds possibility to move tasks from one project to another in the Tasks page (#130).",
+    ],
+  },
+  {
     version: "0.23.1",
     description: [
       "Fixes missing tasks when navigating to an active running task's date from the active task warning alert (#296).",
