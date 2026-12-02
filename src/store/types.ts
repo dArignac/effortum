@@ -67,6 +67,7 @@ export interface EffortumStore {
   ) => Promise<void>;
 
   setSelectedDateRange: (range: [string | null, string | null]) => void;
+  selectDateRange: (range: [string | null, string | null]) => Promise<void>;
 
   setEndTimeOfLastStoppedTask: (time: string | null) => void;
 

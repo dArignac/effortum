@@ -4,7 +4,6 @@ import { DatePicker, DatePickerProps } from "@mantine/dates";
 import dayjs from "dayjs";
 import isToday from "dayjs/plugin/isToday";
 import { useEffect } from "react";
-import { LazyDataLoader } from "../services/lazyDataLoader";
 
 dayjs.extend(isToday);
 
@@ -15,30 +14,15 @@ export function Calendar() {
   const setSelectedDateRange = useEffortumStore(
     (state) => state.setSelectedDateRange,
   );
+  const selectDateRange = useEffortumStore((state) => state.selectDateRange);
 
   useEffect(() => {
     const today = dayjs().format("YYYY-MM-DD");
     setSelectedDateRange([today, today]);
   }, [setSelectedDateRange]);
 
-  const handleDateChange = async (value: [string | null, string | null]) => {
-    setSelectedDateRange(value || [null, null]);
-
-    if (!value || !value[0] || !value[1]) {
-      return;
-    }
-
-    try {
-      useEffortumStore.setState({ isDataLoading: true });
-      const tasks = await LazyDataLoader.loadTasksForDateRange(
-        value[0],
-        value[1],
-      );
-      useEffortumStore.setState({ tasks, isDataLoading: false });
-    } catch (error) {
-      console.error("Failed to load data for date range:", error);
-      useEffortumStore.setState({ isDataLoading: false });
-    }
+  const handleDateChange = (value: [string | null, string | null]) => {
+    void selectDateRange(value || [null, null]);
   };
 
   const dayRenderer: DatePickerProps["renderDay"] = (date) => {

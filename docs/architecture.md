@@ -71,7 +71,7 @@ erDiagram
 
 ## Data Flow
 
-1. UI events trigger store actions.
+1. UI events trigger store actions (including `selectDateRange` for date-range selection and task loading via `LazyDataLoader`).
 2. Store actions write/read Dexie tables.
 3. Store refreshes in-memory state from persisted records.
 4. React components re-render from Zustand state.
@@ -100,7 +100,8 @@ erDiagram
 - Overtime and settings are single-record entities identified by fixed IDs.
 - Date filtering must normalize date-only and ISO datetime values for day-level comparisons.
 - Only one active (running) task without an end time is permitted across the application at any time. When an active task is running outside the current date
-  range, it is surfaced to the user with an alert and guidance to stop it before a new active task can be started.
+  range, it is surfaced to the user with an alert and guidance to stop it before a new active task can be started; navigating to the active task's date updates
+  `selectedDateRange` and reloads that date's tasks through the store's `selectDateRange` action.
 - Tasks can be restarted from the task list actions column via a quick start button that launches a new running task for the current date with matching project
   and comment, applying 5-minute rounding if enabled. Completed tasks retain the restart button even when another task is actively running; clicking it stops
   the currently running task (assigning its end time with rounding applied) before starting the new task.
