@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 
 const changelogEntries = [
   {
+    version: "0.24.1",
+    description: ["Hardens the security of the application."],
+  },
+  {
     version: "0.24.0",
     description: [
       "Adds possibility to move tasks from one project to another in the Tasks page (#130).",
