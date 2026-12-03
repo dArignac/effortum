@@ -1,5 +1,6 @@
 import { Changelog, VERSION } from "@/components/Changelog";
 import { BudgetsPage } from "@/pages/BudgetsPage";
+import { DataCleanupPage } from "@/pages/DataCleanupPage";
 import { ImportExportPage } from "@/pages/ImportExportPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -15,6 +16,7 @@ import {
   IconDatabaseExport,
   IconFolders,
   IconMessage,
+  IconTrash,
 } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -55,6 +57,12 @@ const NAV_ITEMS = [
     label: "Tasks",
     icon: IconMessage,
     render: () => <TasksPage />,
+  },
+  {
+    testId: "nav-data-cleanup",
+    label: "Data Cleanup",
+    icon: IconTrash,
+    render: () => <DataCleanupPage />,
   },
   {
     testId: "nav-changelog",
