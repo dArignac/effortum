@@ -3,6 +3,12 @@ import type { ReactNode } from "react";
 
 const changelogEntries = [
   {
+    version: "0.25.0",
+    description: [
+      "Adds Data Cleanup screen to delete tasks and empty projects within a date range (#310).",
+    ],
+  },
+  {
     version: "0.24.1",
     description: ["Hardens the security of the application."],
   },

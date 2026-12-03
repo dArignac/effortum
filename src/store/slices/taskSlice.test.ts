@@ -8,10 +8,18 @@ const { mockDb } = vi.hoisted(() => ({
       where: vi.fn(),
       add: vi.fn(),
       update: vi.fn(),
+      bulkDelete: vi.fn(),
     },
     projects: {
       add: vi.fn(),
+      toArray: vi.fn(),
+      bulkDelete: vi.fn(),
     },
+    budgets: {
+      where: vi.fn(),
+      toArray: vi.fn(),
+    },
+    transaction: vi.fn(),
   },
 }));
 
@@ -348,5 +356,192 @@ describe("createTaskSlice", () => {
       [],
     );
     expect(mockDb.tasks.where).not.toHaveBeenCalled();
+  });
+
+  it("previewDeleteTasksByDateRange validates date range before querying IndexedDB", async () => {
+    const set = vi.fn();
+    const get = vi.fn(() => ({ projects: [], tasks: [] }));
+    const slice = createTaskSlice(set as never, get as never);
+
+    await expect(
+      slice.previewDeleteTasksByDateRange({
+        startDate: "2026-02-01",
+        endDate: "2026-01-01",
+      }),
+    ).rejects.toThrow("START_AFTER_END");
+
+    expect(mockDb.tasks.toArray).not.toHaveBeenCalled();
+    expect(mockDb.projects.toArray).not.toHaveBeenCalled();
+  });
+
+  it("previewDeleteTasksByDateRange queries full IndexedDB history and computes plan", async () => {
+    const set = vi.fn();
+    const get = vi.fn(() => ({ projects: [], tasks: [] }));
+    const slice = createTaskSlice(set as never, get as never);
+
+    mockDb.tasks.toArray.mockResolvedValue([
+      {
+        id: "t1",
+        date: "2026-01-10",
+        timeStart: "09:00",
+        timeEnd: "10:00",
+        projectId: "p1",
+        project: "Alpha",
+      },
+      {
+        id: "t2",
+        date: "2026-01-12",
+        timeStart: "09:00",
+        timeEnd: "10:00",
+        projectId: "p2",
+        project: "Beta",
+      },
+    ]);
+    mockDb.projects.toArray.mockResolvedValue([
+      { id: "p1", name: "Alpha" },
+      { id: "p2", name: "Beta" },
+    ]);
+
+    const plan = await slice.previewDeleteTasksByDateRange({
+      startDate: null,
+      endDate: "2026-01-31",
+      removeEmptyProjects: true,
+      ignoredProjectIds: ["p2"],
+    });
+
+    expect(plan).toEqual({
+      taskIdsToDelete: ["t1"],
+      projectIdsToDelete: ["p1"],
+      affectedProjects: [
+        {
+          projectId: "p1",
+          projectName: "Alpha",
+          tasksToDeleteCount: 1,
+          remainingTaskCount: 0,
+          willDeleteProject: true,
+        },
+      ],
+      totalTasksToDelete: 1,
+      totalProjectsToDelete: 1,
+    });
+  });
+
+  it("deleteTasksByDateRange deletes tasks, empty projects, and budgets in a transaction and refreshes state", async () => {
+    const set = vi.fn();
+    const get = vi.fn(() => ({ projects: [], tasks: [], budgets: [] }));
+    const slice = createTaskSlice(set as never, get as never);
+
+    const anyOfDelete = vi.fn().mockResolvedValue(1);
+    const anyOf = vi.fn().mockReturnValue({ delete: anyOfDelete });
+    mockDb.budgets.where.mockReturnValue({ anyOf });
+
+    mockDb.transaction.mockImplementation(async (...args: unknown[]) => {
+      const fn = args[args.length - 1] as () => Promise<void>;
+      return fn();
+    });
+
+    const initialTasks = [
+      {
+        id: "t1",
+        date: "2026-01-10",
+        timeStart: "09:00",
+        timeEnd: "10:00",
+        projectId: "p1",
+        project: "Alpha",
+      },
+      {
+        id: "t2",
+        date: "2026-02-10",
+        timeStart: "09:00",
+        timeEnd: "10:00",
+        projectId: "p2",
+        project: "Beta",
+      },
+      {
+        id: "t3",
+        date: "2026-01-15",
+        timeStart: "09:00",
+        timeEnd: "10:00",
+        projectId: "p3",
+        project: "Ignored",
+      },
+    ];
+    const initialProjects = [
+      { id: "p1", name: "Alpha" },
+      { id: "p2", name: "Beta" },
+      { id: "p3", name: "Ignored" },
+    ];
+    const remainingTasks = [initialTasks[1], initialTasks[2]];
+    const remainingProjects = [initialProjects[1], initialProjects[2]];
+    const remainingBudgets = [{ id: "b2", projectId: "p2" }];
+
+    mockDb.tasks.toArray
+      .mockResolvedValueOnce(initialTasks)
+      .mockResolvedValueOnce(remainingTasks);
+    mockDb.projects.toArray
+      .mockResolvedValueOnce(initialProjects)
+      .mockResolvedValueOnce(remainingProjects);
+    mockDb.budgets.toArray.mockResolvedValueOnce(remainingBudgets);
+
+    const plan = await slice.deleteTasksByDateRange({
+      startDate: "2026-01-01",
+      endDate: "2026-01-31",
+      removeEmptyProjects: true,
+      ignoredProjectIds: ["p3"],
+    });
+
+    expect(mockDb.transaction).toHaveBeenCalledWith(
+      "rw",
+      mockDb.tasks,
+      mockDb.projects,
+      mockDb.budgets,
+      expect.any(Function),
+    );
+    expect(mockDb.tasks.bulkDelete).toHaveBeenCalledWith(["t1"]);
+    expect(mockDb.budgets.where).toHaveBeenCalledWith("projectId");
+    expect(anyOf).toHaveBeenCalledWith(["p1"]);
+    expect(anyOfDelete).toHaveBeenCalledTimes(1);
+    expect(mockDb.projects.bulkDelete).toHaveBeenCalledWith(["p1"]);
+    expect(set).toHaveBeenCalledWith({
+      tasks: remainingTasks,
+      projects: remainingProjects,
+      budgets: remainingBudgets,
+    });
+    expect(plan.totalTasksToDelete).toBe(1);
+    expect(plan.totalProjectsToDelete).toBe(1);
+  });
+
+  it("deleteTasksByDateRange keeps projects when removeEmptyProjects is false and skips writes when nothing matches", async () => {
+    const set = vi.fn();
+    const get = vi.fn(() => ({ projects: [], tasks: [], budgets: [] }));
+    const slice = createTaskSlice(set as never, get as never);
+
+    mockDb.transaction.mockImplementation(async (...args: unknown[]) => {
+      const fn = args[args.length - 1] as () => Promise<void>;
+      return fn();
+    });
+
+    mockDb.tasks.toArray.mockResolvedValue([
+      {
+        id: "t1",
+        date: "2026-03-01",
+        timeStart: "09:00",
+        timeEnd: "10:00",
+        projectId: "p1",
+        project: "Alpha",
+      },
+    ]);
+    mockDb.projects.toArray.mockResolvedValue([{ id: "p1", name: "Alpha" }]);
+
+    const emptyPlan = await slice.deleteTasksByDateRange({
+      endDate: "2026-01-31",
+      removeEmptyProjects: false,
+    });
+
+    expect(emptyPlan.totalTasksToDelete).toBe(0);
+    expect(mockDb.tasks.bulkDelete).not.toHaveBeenCalled();
+    expect(mockDb.projects.bulkDelete).not.toHaveBeenCalled();
+    expect(mockDb.budgets.where).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
   });
 });

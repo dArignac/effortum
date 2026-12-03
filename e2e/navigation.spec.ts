@@ -16,6 +16,7 @@ test.describe("Navigation", () => {
     await expect(page.getByTestId("nav-settings")).toBeVisible();
     await expect(page.getByTestId("nav-projects")).toBeVisible();
     await expect(page.getByTestId("nav-tasks")).toBeVisible();
+    await expect(page.getByTestId("nav-data-cleanup")).toBeVisible();
     await expect(page.getByTestId("nav-changelog")).toBeVisible();
   });
 
@@ -47,6 +48,10 @@ test.describe("Navigation", () => {
     // Tasks
     await page.getByTestId("nav-tasks").click();
     await expect(page.getByTestId("tasks-page")).toBeVisible();
+
+    // Data Cleanup
+    await page.getByTestId("nav-data-cleanup").click();
+    await expect(page.getByTestId("data-cleanup-page")).toBeVisible();
 
     // Changelog
     await page.getByTestId("nav-changelog").click();
