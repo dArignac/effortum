@@ -119,10 +119,11 @@ erDiagram
   start time with that task's persisted end time via `endTimeOfLastStoppedTask` while keeping end, project, and comment empty and preserving the selected date.
 - Bulk data cleanup (`DataCleanupPage`, backed by `previewDeleteTasksByDateRange` and `deleteTasksByDateRange` in `taskSlice` and `buildBulkDeletePlan` in
   `src/utils/cleanup.ts`) requires an `End Date` and accepts an optional `Start Date` (targeting tasks with `Start Date <= date <= End Date` inclusive at day
-  precision, or `date <= End Date` when `Start Date` is omitted). Users can exclude projects via `Ignore projects` (omitted from both the live overview and
-  deletion) and optionally enable `Remove empty projects` to delete affected projects that have zero remaining tasks after deletion along with their associated
-  project budgets inside a single Dexie read-write transaction (while preserving untouched zero-task projects outside the deletion set). Deletion executes only
-  after explicit confirmation in the confirmation modal.
+  precision, or `date <= End Date` when `Start Date` is omitted). Budgets whose full `[startDate, endDate]` timeframe falls within the deletion range are marked
+  for deletion, while partially overlapping budgets are kept unless their project is removed as empty. Users can exclude projects (along with their tasks and
+  budgets) via `Ignore projects` and optionally enable `Remove empty projects` to delete projects with zero remaining tasks (including existing empty projects)
+  along with all of their associated project budgets inside a single Dexie read-write transaction. Deletion executes only after explicit confirmation in a modal
+  that displays task, budget, and project deletion counts.
 
 ## Architectural Invariant Enforcement
 

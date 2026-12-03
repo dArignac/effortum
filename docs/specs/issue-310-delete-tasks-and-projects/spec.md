@@ -13,14 +13,19 @@ Issue #310 introduces a **Data Cleanup** screen accessible from the application 
    - When `Start Date` is left empty, all tasks on or prior to `End Date` (`date <= End Date`) are targeted.
    - Validation rejects missing/invalid `End Date`, invalid `Start Date`, or `Start Date > End Date`.
 2. Configure cleanup options:
-   - **Remove empty projects**: When enabled, any affected project (a project with at least one deleted task in the range) that has zero remaining tasks after
-     deletion is also deleted along with its associated project budgets. Existing zero-task projects outside the deletion range are not touched.
-   - **Ignore projects**: A multi-select list of projects to exclude from deletion (e.g., ongoing internal/general projects). Ignored projects and their tasks
-     are excluded from both the preview overview and deletion, even if "Remove empty projects" is enabled.
-3. Inspect a live overview before any deletion occurs:
-   - Displays each affected project, the number of tasks that will be deleted, the number of remaining tasks, whether the project itself will be deleted, and
-     total deletion counts.
-4. Confirm deletion explicitly via a confirmation modal:
+   - **Remove empty projects**: When enabled, any non-ignored project that has zero remaining tasks after deletion (including existing zero-task projects) is
+     also deleted along with all of its existing project budgets. The checkbox explanation explicitly notes that any existing budgets of those deleted projects
+     are deleted as well.
+   - **Ignore projects**: A multi-select list of projects to exclude from deletion (e.g., ongoing internal/general projects). Ignored projects, their tasks, and
+     their budgets are excluded from both the preview overview and deletion, even if "Remove empty projects" is enabled.
+3. Budgets within the deletion timeframe:
+   - Budgets whose full `[startDate, endDate]` timeframe falls inside the deletion timeframe are marked for deletion and deleted upon confirmation.
+   - Budgets that only partially overlap the deletion timeframe are NOT deleted unless their project is empty and "Remove empty projects" is checked.
+4. Inspect a live overview before any deletion occurs:
+   - Displays each affected project, the number of tasks that will be deleted, the number of remaining tasks, the number of budgets that will be deleted,
+     whether the project itself will be deleted, and total deletion counts (tasks, budgets, projects).
+5. Confirm deletion explicitly via a confirmation modal:
+   - Displays the exact counts of tasks, budgets, and (when applicable) empty projects to be deleted.
    - Nothing is deleted until the user opens the confirmation dialog and clicks "Confirm Delete".
    - Canceling leaves all IndexedDB data untouched.
 
@@ -85,7 +90,9 @@ Issue #310 introduces a **Data Cleanup** screen accessible from the application 
 - Selecting a start and end date shows an accurate overview of affected projects and task counts to be deleted.
 - Leaving `Start Date` empty targets all tasks on or before `End Date`.
 - Selecting projects in `Ignore projects` excludes them and their tasks from both the overview and deletion.
-- Checking `Remove empty projects` marks affected projects with zero remaining tasks for deletion and deletes them (along with their budgets) upon confirmation,
-  while keeping projects that retain tasks outside the range or had no tasks in the range.
-- Deletion is only executed after explicit confirmation in the modal; canceling leaves data intact.
+- Checking `Remove empty projects` marks projects with zero remaining tasks (including existing zero-task projects) for deletion and deletes them (along with
+  all of their budgets) upon confirmation, while keeping projects that retain tasks outside the range or are ignored.
+- Budgets fully contained within the deletion timeframe are marked for deletion and deleted upon confirmation, while partially overlapping budgets are kept
+  unless their project is removed as empty.
+- Deletion confirmation modal clearly displays the number of budgets (alongside tasks and projects) to be deleted; canceling leaves data intact.
 - `pnpm check:invariants`, `pnpm tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, and `pnpm prettier --check .` all pass.

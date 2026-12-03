@@ -23,10 +23,11 @@ function pluralize(count: number, singular: string): string {
 }
 
 /**
- * Allows bulk deletion of tasks (and optionally empty projects) by date range.
+ * Allows bulk deletion of tasks, budgets, and empty projects by date range.
  */
 export function DataCleanupPage() {
   const projects = useEffortumStore((state) => state.projects);
+  const budgets = useEffortumStore((state) => state.budgets);
   const loadFromIndexedDb = useEffortumStore(
     (state) => state.loadFromIndexedDb,
   );
@@ -62,7 +63,7 @@ export function DataCleanupPage() {
           a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
         )
         .map((project) => ({
-          value: project.id,
+          value: String(project.id),
           label: project.name,
         })),
     [projects],
@@ -141,6 +142,7 @@ export function DataCleanupPage() {
     removeEmptyProjects,
     ignoredProjectIds,
     projects,
+    budgets,
     previewRefreshKey,
     previewDeleteTasksByDateRange,
   ]);
@@ -164,18 +166,18 @@ export function DataCleanupPage() {
       setIsConfirmModalOpen(false);
       setPreviewRefreshKey((current) => current + 1);
 
-      const projectSuffix =
-        deletedPlan.totalProjectsToDelete > 0
-          ? ` and ${deletedPlan.totalProjectsToDelete} empty ${pluralize(
-              deletedPlan.totalProjectsToDelete,
-              "project",
-            )}`
-          : "";
+      const summaryParts = [
+        `${deletedPlan.totalTasksToDelete} ${pluralize(deletedPlan.totalTasksToDelete, "task")}`,
+        `${deletedPlan.totalBudgetsToDelete} ${pluralize(deletedPlan.totalBudgetsToDelete, "budget")}`,
+      ];
+      if (deletedPlan.totalProjectsToDelete > 0) {
+        summaryParts.push(
+          `${deletedPlan.totalProjectsToDelete} empty ${pluralize(deletedPlan.totalProjectsToDelete, "project")}`,
+        );
+      }
+
       notifications.show({
-        message: `Deleted ${deletedPlan.totalTasksToDelete} ${pluralize(
-          deletedPlan.totalTasksToDelete,
-          "task",
-        )}${projectSuffix}.`,
+        message: `Deleted ${summaryParts.join(", ")}.`,
         color: "green",
         "data-testid": "toast-cleanup-success",
       });
@@ -192,11 +194,14 @@ export function DataCleanupPage() {
   };
 
   const totalTasksToDelete = plan?.totalTasksToDelete ?? 0;
+  const totalBudgetsToDelete = plan?.totalBudgetsToDelete ?? 0;
   const totalProjectsToDelete = plan?.totalProjectsToDelete ?? 0;
 
   const isDeleteDisabled =
     !dateValidation.valid ||
-    totalTasksToDelete === 0 ||
+    (totalTasksToDelete === 0 &&
+      totalBudgetsToDelete === 0 &&
+      totalProjectsToDelete === 0) ||
     isLoadingPreview ||
     isDeleting;
 
@@ -253,7 +258,7 @@ export function DataCleanupPage() {
           <Checkbox
             data-testid="cleanup-checkbox-remove-empty-projects"
             label="Remove empty projects"
-            description="Also delete affected projects (and their budgets) when all of their tasks are deleted. Existing zero-task projects outside this range are kept."
+            description="Also delete projects with no remaining tasks (including existing empty projects). Any existing budgets belonging to those deleted projects are deleted as well."
             checked={removeEmptyProjects}
             onChange={(event) =>
               setRemoveEmptyProjects(event.currentTarget.checked)
@@ -274,8 +279,8 @@ export function DataCleanupPage() {
 
       {!dateValidation.valid && !displayedValidationError && (
         <Text c="dimmed" data-testid="cleanup-empty-date-hint">
-          Select an end date to preview tasks and projects eligible for
-          deletion.
+          Select an end date to preview tasks, budgets, and projects eligible
+          for deletion.
         </Text>
       )}
 
@@ -283,6 +288,9 @@ export function DataCleanupPage() {
         <Group gap="md">
           <Text size="sm" fw={600} data-testid="cleanup-summary-tasks-count">
             Tasks to delete: {totalTasksToDelete}
+          </Text>
+          <Text size="sm" fw={600} data-testid="cleanup-summary-budgets-count">
+            Budgets to delete: {totalBudgetsToDelete}
           </Text>
           <Text size="sm" fw={600} data-testid="cleanup-summary-projects-count">
             Projects to delete: {totalProjectsToDelete}
@@ -304,7 +312,8 @@ export function DataCleanupPage() {
         plan.affectedProjects.length === 0 &&
         !isLoadingPreview && (
           <Text c="dimmed" data-testid="cleanup-no-matches">
-            No tasks match the selected date range and filters.
+            No tasks, budgets, or empty projects match the selected date range
+            and filters.
           </Text>
         )}
 
@@ -320,6 +329,7 @@ export function DataCleanupPage() {
               <Table.Th>Project</Table.Th>
               <Table.Th>Tasks to Delete</Table.Th>
               <Table.Th>Remaining Tasks</Table.Th>
+              <Table.Th>Budgets to Delete</Table.Th>
               <Table.Th>Project Action</Table.Th>
             </Table.Tr>
           </Table.Thead>
@@ -339,6 +349,11 @@ export function DataCleanupPage() {
                   data-testid={`cleanup-row-remaining-count-${row.projectId}`}
                 >
                   {row.remainingTaskCount}
+                </Table.Td>
+                <Table.Td
+                  data-testid={`cleanup-row-budget-delete-count-${row.projectId}`}
+                >
+                  {row.budgetsToDeleteCount}
                 </Table.Td>
                 <Table.Td>
                   <Badge
@@ -369,14 +384,22 @@ export function DataCleanupPage() {
         <Stack gap="md" data-testid="cleanup-confirm-modal">
           <Text size="sm">
             You are about to permanently delete{" "}
-            <strong>{totalTasksToDelete}</strong>{" "}
-            {pluralize(totalTasksToDelete, "task")}
+            <strong data-testid="cleanup-confirm-tasks-count">
+              {totalTasksToDelete}
+            </strong>{" "}
+            {pluralize(totalTasksToDelete, "task")},{" "}
+            <strong data-testid="cleanup-confirm-budgets-count">
+              {totalBudgetsToDelete}
+            </strong>{" "}
+            {pluralize(totalBudgetsToDelete, "budget")}
             {totalProjectsToDelete > 0 && (
               <>
-                {" "}
-                and <strong>{totalProjectsToDelete}</strong> empty{" "}
-                {pluralize(totalProjectsToDelete, "project")} (including
-                associated budgets)
+                , and{" "}
+                <strong data-testid="cleanup-confirm-projects-count">
+                  {totalProjectsToDelete}
+                </strong>{" "}
+                empty {pluralize(totalProjectsToDelete, "project")} (along with
+                any remaining budgets of those projects)
               </>
             )}
             .

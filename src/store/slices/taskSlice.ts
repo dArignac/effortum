@@ -201,12 +201,13 @@ export const createTaskSlice = (set: StoreSet, get: StoreGet) => ({
   ): Promise<BulkDeletePlan> => {
     assertValidBulkDeleteDateRange(options);
 
-    const [tasks, projects] = await Promise.all([
+    const [tasks, projects, budgets] = await Promise.all([
       db.tasks.toArray(),
       db.projects.toArray(),
+      db.budgets.toArray(),
     ]);
 
-    return buildBulkDeletePlan(tasks, projects, options);
+    return buildBulkDeletePlan(tasks, projects, budgets, options);
   },
 
   deleteTasksByDateRange: async (
@@ -220,22 +221,28 @@ export const createTaskSlice = (set: StoreSet, get: StoreGet) => ({
       db.projects,
       db.budgets,
       async () => {
-        const [allTasks, allProjects] = await Promise.all([
+        const [allTasks, allProjects, allBudgets] = await Promise.all([
           db.tasks.toArray(),
           db.projects.toArray(),
+          db.budgets.toArray(),
         ]);
 
-        const nextPlan = buildBulkDeletePlan(allTasks, allProjects, options);
+        const nextPlan = buildBulkDeletePlan(
+          allTasks,
+          allProjects,
+          allBudgets,
+          options,
+        );
 
         if (nextPlan.taskIdsToDelete.length > 0) {
           await db.tasks.bulkDelete(nextPlan.taskIdsToDelete);
         }
 
+        if (nextPlan.budgetIdsToDelete.length > 0) {
+          await db.budgets.bulkDelete(nextPlan.budgetIdsToDelete);
+        }
+
         if (nextPlan.projectIdsToDelete.length > 0) {
-          await db.budgets
-            .where("projectId")
-            .anyOf(nextPlan.projectIdsToDelete)
-            .delete();
           await db.projects.bulkDelete(nextPlan.projectIdsToDelete);
         }
 
@@ -243,7 +250,11 @@ export const createTaskSlice = (set: StoreSet, get: StoreGet) => ({
       },
     );
 
-    if (plan.taskIdsToDelete.length > 0 || plan.projectIdsToDelete.length > 0) {
+    if (
+      plan.taskIdsToDelete.length > 0 ||
+      plan.budgetIdsToDelete.length > 0 ||
+      plan.projectIdsToDelete.length > 0
+    ) {
       const [tasks, projects, budgets] = await Promise.all([
         db.tasks.toArray(),
         db.projects.toArray(),

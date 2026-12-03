@@ -197,6 +197,9 @@ test.describe("Data Cleanup Page", () => {
     await expect(page.getByTestId("cleanup-summary-tasks-count")).toHaveText(
       "Tasks to delete: 3",
     );
+    await expect(page.getByTestId("cleanup-summary-budgets-count")).toHaveText(
+      "Budgets to delete: 0",
+    );
     await expect(page.getByTestId("cleanup-summary-projects-count")).toHaveText(
       "Projects to delete: 0",
     );
@@ -249,7 +252,7 @@ test.describe("Data Cleanup Page", () => {
     expect(afterDelete.projects).toHaveLength(3);
   });
 
-  test("supports open-ended start date, ignore projects, and removing empty affected projects with budgets", async ({
+  test("supports open-ended start date, ignore projects, budget range rules, and removing empty projects with all their budgets", async ({
     page,
   }) => {
     await seedDatabase(page, {
@@ -303,35 +306,43 @@ test.describe("Data Cleanup Page", () => {
       ],
       budgets: [
         {
-          id: "b-old",
+          id: "b-old-overlap",
           projectId: "p-old",
-          startDate: "2025-01-01",
-          endDate: "2026-01-31",
-          purpose: "Old Retainer",
+          startDate: "2025-12-01",
+          endDate: "2026-02-15",
+          purpose: "Old Retainer Overlapping",
           hours: 40,
         },
         {
           id: "b-internal",
           projectId: "p-internal",
           startDate: "2026-01-01",
-          endDate: "2026-12-31",
-          purpose: "Internal",
+          endDate: "2026-01-20",
+          purpose: "Internal Inside Range",
           hours: 100,
         },
         {
-          id: "b-active",
+          id: "b-active-inside",
           projectId: "p-active",
           startDate: "2026-01-01",
+          endDate: "2026-01-31",
+          purpose: "Active January",
+          hours: 40,
+        },
+        {
+          id: "b-active-overlap",
+          projectId: "p-active",
+          startDate: "2026-01-15",
           endDate: "2026-12-31",
-          purpose: "Active",
+          purpose: "Active Year-Long",
           hours: 80,
         },
         {
           id: "b-empty",
           projectId: "p-empty",
-          startDate: "2026-01-01",
+          startDate: "2026-02-01",
           endDate: "2026-12-31",
-          purpose: "Unused",
+          purpose: "Unused Project Budget",
           hours: 20,
         },
       ],
@@ -343,7 +354,15 @@ test.describe("Data Cleanup Page", () => {
     await page.getByTestId("cleanup-input-end-date").fill("2026-01-31");
 
     // Enable Remove empty projects
-    await page.getByTestId("cleanup-checkbox-remove-empty-projects").check();
+    const removeEmptyCheckbox = page.getByTestId(
+      "cleanup-checkbox-remove-empty-projects",
+    );
+    await expect(
+      page.getByText(
+        /Any existing budgets belonging to those deleted projects/i,
+      ),
+    ).toBeVisible();
+    await removeEmptyCheckbox.check();
 
     // Ignore "Ongoing Internal"
     const ignoreSelect = page.getByTestId("cleanup-ignore-projects");
@@ -354,8 +373,11 @@ test.describe("Data Cleanup Page", () => {
     await expect(page.getByTestId("cleanup-summary-tasks-count")).toHaveText(
       "Tasks to delete: 3",
     );
+    await expect(page.getByTestId("cleanup-summary-budgets-count")).toHaveText(
+      "Budgets to delete: 3",
+    );
     await expect(page.getByTestId("cleanup-summary-projects-count")).toHaveText(
-      "Projects to delete: 1",
+      "Projects to delete: 2",
     );
 
     await expect(page.getByTestId("cleanup-row-delete-count-p-old")).toHaveText(
@@ -364,6 +386,9 @@ test.describe("Data Cleanup Page", () => {
     await expect(
       page.getByTestId("cleanup-row-remaining-count-p-old"),
     ).toHaveText("0");
+    await expect(
+      page.getByTestId("cleanup-row-budget-delete-count-p-old"),
+    ).toHaveText("1");
     await expect(page.getByTestId("cleanup-project-action-p-old")).toHaveText(
       "Will be deleted",
     );
@@ -375,16 +400,38 @@ test.describe("Data Cleanup Page", () => {
       page.getByTestId("cleanup-row-remaining-count-p-active"),
     ).toHaveText("1");
     await expect(
+      page.getByTestId("cleanup-row-budget-delete-count-p-active"),
+    ).toHaveText("1");
+    await expect(
       page.getByTestId("cleanup-project-action-p-active"),
     ).toHaveText("Keep project");
 
-    // Ignored and untouched zero-task projects are excluded from preview
-    await expect(page.getByTestId("cleanup-row-p-internal")).toHaveCount(0);
-    await expect(page.getByTestId("cleanup-row-p-empty")).toHaveCount(0);
+    await expect(
+      page.getByTestId("cleanup-row-delete-count-p-empty"),
+    ).toHaveText("0");
+    await expect(
+      page.getByTestId("cleanup-row-budget-delete-count-p-empty"),
+    ).toHaveText("1");
+    await expect(page.getByTestId("cleanup-project-action-p-empty")).toHaveText(
+      "Will be deleted",
+    );
 
-    // Confirm deletion
+    // Ignored project is excluded from preview
+    await expect(page.getByTestId("cleanup-row-p-internal")).toHaveCount(0);
+
+    // Confirm deletion modal displays budget and project counts before applying
     await page.getByTestId("button-open-delete-modal").click();
     await expect(page.getByTestId("cleanup-confirm-modal")).toBeVisible();
+    await expect(page.getByTestId("cleanup-confirm-tasks-count")).toHaveText(
+      "3",
+    );
+    await expect(page.getByTestId("cleanup-confirm-budgets-count")).toHaveText(
+      "3",
+    );
+    await expect(page.getByTestId("cleanup-confirm-projects-count")).toHaveText(
+      "2",
+    );
+
     await page.getByTestId("button-confirm-cleanup").click();
     await expect(page.getByTestId("toast-cleanup-success")).toBeVisible();
 
@@ -395,12 +442,10 @@ test.describe("Data Cleanup Page", () => {
     ]);
     expect(afterDelete.projects.map((p) => p.id).sort()).toEqual([
       "p-active",
-      "p-empty",
       "p-internal",
     ]);
     expect(afterDelete.budgets.map((b) => b.id).sort()).toEqual([
-      "b-active",
-      "b-empty",
+      "b-active-overlap",
       "b-internal",
     ]);
 
@@ -412,8 +457,8 @@ test.describe("Data Cleanup Page", () => {
     await expect(page.getByTestId("projects-page")).toBeVisible();
 
     await expect(page.getByTestId("project-row-p-old")).toHaveCount(0);
+    await expect(page.getByTestId("project-row-p-empty")).toHaveCount(0);
     await expect(page.getByTestId("project-row-p-internal")).toBeVisible();
     await expect(page.getByTestId("project-row-p-active")).toBeVisible();
-    await expect(page.getByTestId("project-row-p-empty")).toBeVisible();
   });
 });

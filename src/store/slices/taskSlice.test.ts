@@ -18,6 +18,7 @@ const { mockDb } = vi.hoisted(() => ({
     budgets: {
       where: vi.fn(),
       toArray: vi.fn(),
+      bulkDelete: vi.fn(),
     },
     transaction: vi.fn(),
   },
@@ -372,9 +373,10 @@ describe("createTaskSlice", () => {
 
     expect(mockDb.tasks.toArray).not.toHaveBeenCalled();
     expect(mockDb.projects.toArray).not.toHaveBeenCalled();
+    expect(mockDb.budgets.toArray).not.toHaveBeenCalled();
   });
 
-  it("previewDeleteTasksByDateRange queries full IndexedDB history and computes plan", async () => {
+  it("previewDeleteTasksByDateRange queries full IndexedDB history and computes plan including budgets", async () => {
     const set = vi.fn();
     const get = vi.fn(() => ({ projects: [], tasks: [] }));
     const slice = createTaskSlice(set as never, get as never);
@@ -401,6 +403,24 @@ describe("createTaskSlice", () => {
       { id: "p1", name: "Alpha" },
       { id: "p2", name: "Beta" },
     ]);
+    mockDb.budgets.toArray.mockResolvedValue([
+      {
+        id: "b1",
+        projectId: "p1",
+        startDate: "2026-01-01",
+        endDate: "2026-02-15",
+        purpose: "Overlapping on empty project",
+        hours: 10,
+      },
+      {
+        id: "b2",
+        projectId: "p2",
+        startDate: "2026-01-01",
+        endDate: "2026-01-15",
+        purpose: "Ignored project budget",
+        hours: 10,
+      },
+    ]);
 
     const plan = await slice.previewDeleteTasksByDateRange({
       startDate: null,
@@ -412,28 +432,27 @@ describe("createTaskSlice", () => {
     expect(plan).toEqual({
       taskIdsToDelete: ["t1"],
       projectIdsToDelete: ["p1"],
+      budgetIdsToDelete: ["b1"],
       affectedProjects: [
         {
           projectId: "p1",
           projectName: "Alpha",
           tasksToDeleteCount: 1,
           remainingTaskCount: 0,
+          budgetsToDeleteCount: 1,
           willDeleteProject: true,
         },
       ],
       totalTasksToDelete: 1,
       totalProjectsToDelete: 1,
+      totalBudgetsToDelete: 1,
     });
   });
 
-  it("deleteTasksByDateRange deletes tasks, empty projects, and budgets in a transaction and refreshes state", async () => {
+  it("deleteTasksByDateRange deletes tasks, empty projects, and matching budgets in a transaction and refreshes state", async () => {
     const set = vi.fn();
     const get = vi.fn(() => ({ projects: [], tasks: [], budgets: [] }));
     const slice = createTaskSlice(set as never, get as never);
-
-    const anyOfDelete = vi.fn().mockResolvedValue(1);
-    const anyOf = vi.fn().mockReturnValue({ delete: anyOfDelete });
-    mockDb.budgets.where.mockReturnValue({ anyOf });
 
     mockDb.transaction.mockImplementation(async (...args: unknown[]) => {
       const fn = args[args.length - 1] as () => Promise<void>;
@@ -471,9 +490,43 @@ describe("createTaskSlice", () => {
       { id: "p2", name: "Beta" },
       { id: "p3", name: "Ignored" },
     ];
+    const initialBudgets = [
+      {
+        id: "b1-empty-project",
+        projectId: "p1",
+        startDate: "2026-01-20",
+        endDate: "2026-02-20",
+        purpose: "Overlap deleted with project",
+        hours: 20,
+      },
+      {
+        id: "b2-inside",
+        projectId: "p2",
+        startDate: "2026-01-05",
+        endDate: "2026-01-25",
+        purpose: "Fully inside range",
+        hours: 15,
+      },
+      {
+        id: "b3-overlap",
+        projectId: "p2",
+        startDate: "2026-01-20",
+        endDate: "2026-02-15",
+        purpose: "Partially overlapping kept",
+        hours: 25,
+      },
+      {
+        id: "b4-ignored",
+        projectId: "p3",
+        startDate: "2026-01-01",
+        endDate: "2026-01-31",
+        purpose: "Ignored project budget kept",
+        hours: 30,
+      },
+    ];
     const remainingTasks = [initialTasks[1], initialTasks[2]];
     const remainingProjects = [initialProjects[1], initialProjects[2]];
-    const remainingBudgets = [{ id: "b2", projectId: "p2" }];
+    const remainingBudgets = [initialBudgets[2], initialBudgets[3]];
 
     mockDb.tasks.toArray
       .mockResolvedValueOnce(initialTasks)
@@ -481,7 +534,9 @@ describe("createTaskSlice", () => {
     mockDb.projects.toArray
       .mockResolvedValueOnce(initialProjects)
       .mockResolvedValueOnce(remainingProjects);
-    mockDb.budgets.toArray.mockResolvedValueOnce(remainingBudgets);
+    mockDb.budgets.toArray
+      .mockResolvedValueOnce(initialBudgets)
+      .mockResolvedValueOnce(remainingBudgets);
 
     const plan = await slice.deleteTasksByDateRange({
       startDate: "2026-01-01",
@@ -498,9 +553,10 @@ describe("createTaskSlice", () => {
       expect.any(Function),
     );
     expect(mockDb.tasks.bulkDelete).toHaveBeenCalledWith(["t1"]);
-    expect(mockDb.budgets.where).toHaveBeenCalledWith("projectId");
-    expect(anyOf).toHaveBeenCalledWith(["p1"]);
-    expect(anyOfDelete).toHaveBeenCalledTimes(1);
+    expect(mockDb.budgets.bulkDelete).toHaveBeenCalledWith([
+      "b1-empty-project",
+      "b2-inside",
+    ]);
     expect(mockDb.projects.bulkDelete).toHaveBeenCalledWith(["p1"]);
     expect(set).toHaveBeenCalledWith({
       tasks: remainingTasks,
@@ -508,6 +564,7 @@ describe("createTaskSlice", () => {
       budgets: remainingBudgets,
     });
     expect(plan.totalTasksToDelete).toBe(1);
+    expect(plan.totalBudgetsToDelete).toBe(2);
     expect(plan.totalProjectsToDelete).toBe(1);
   });
 
@@ -532,6 +589,16 @@ describe("createTaskSlice", () => {
       },
     ]);
     mockDb.projects.toArray.mockResolvedValue([{ id: "p1", name: "Alpha" }]);
+    mockDb.budgets.toArray.mockResolvedValue([
+      {
+        id: "b1",
+        projectId: "p1",
+        startDate: "2026-01-15",
+        endDate: "2026-02-15",
+        purpose: "Partially overlapping",
+        hours: 10,
+      },
+    ]);
 
     const emptyPlan = await slice.deleteTasksByDateRange({
       endDate: "2026-01-31",
@@ -539,9 +606,10 @@ describe("createTaskSlice", () => {
     });
 
     expect(emptyPlan.totalTasksToDelete).toBe(0);
+    expect(emptyPlan.totalBudgetsToDelete).toBe(0);
     expect(mockDb.tasks.bulkDelete).not.toHaveBeenCalled();
     expect(mockDb.projects.bulkDelete).not.toHaveBeenCalled();
-    expect(mockDb.budgets.where).not.toHaveBeenCalled();
+    expect(mockDb.budgets.bulkDelete).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
   });
 });

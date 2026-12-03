@@ -1,4 +1,5 @@
 import { Project } from "@/models/Project";
+import { ProjectBudget } from "@/models/ProjectBudget";
 import { Task } from "@/models/Task";
 import dayjs from "dayjs";
 import { normalizeDate } from "./date";
@@ -33,15 +34,18 @@ export type AffectedProjectSummary = {
   projectName: string;
   tasksToDeleteCount: number;
   remainingTaskCount: number;
+  budgetsToDeleteCount: number;
   willDeleteProject: boolean;
 };
 
 export type BulkDeletePlan = {
   taskIdsToDelete: string[];
   projectIdsToDelete: string[];
+  budgetIdsToDelete: string[];
   affectedProjects: AffectedProjectSummary[];
   totalTasksToDelete: number;
   totalProjectsToDelete: number;
+  totalBudgetsToDelete: number;
 };
 
 function parseCleanupDate(value: string): dayjs.Dayjs | null {
@@ -144,6 +148,36 @@ function isDateWithinBounds(
   return !parsedTaskDate.isAfter(endDate, "day");
 }
 
+function isBudgetWithinBounds(
+  budgetStartDate: string,
+  budgetEndDate: string,
+  startDate: dayjs.Dayjs | null,
+  endDate: dayjs.Dayjs,
+): boolean {
+  const parsedBudgetStart = parseCleanupDate(budgetStartDate);
+  const parsedBudgetEnd = parseCleanupDate(budgetEndDate);
+  if (!parsedBudgetStart || !parsedBudgetEnd) {
+    return false;
+  }
+
+  if (
+    parsedBudgetStart.isAfter(endDate, "day") ||
+    parsedBudgetEnd.isAfter(endDate, "day")
+  ) {
+    return false;
+  }
+
+  if (
+    startDate &&
+    (parsedBudgetStart.isBefore(startDate, "day") ||
+      parsedBudgetEnd.isBefore(startDate, "day"))
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 /**
  * Checks whether a task date falls within the cleanup bounds (inclusive, day precision).
  */
@@ -161,11 +195,34 @@ export function isTaskInCleanupDateRange(
 }
 
 /**
- * Computes which tasks and empty projects would be deleted for the given cleanup options.
+ * Checks whether a budget's full timeframe fits within the cleanup bounds (inclusive, day precision).
+ */
+export function isBudgetInCleanupDateRange(
+  budgetStartDate: string,
+  budgetEndDate: string,
+  startDate: string | null | undefined,
+  endDate: string,
+): boolean {
+  const validation = validateBulkDeleteDateRange(startDate, endDate);
+  if (!validation.valid) {
+    return false;
+  }
+
+  return isBudgetWithinBounds(
+    budgetStartDate,
+    budgetEndDate,
+    validation.startDate,
+    validation.endDate,
+  );
+}
+
+/**
+ * Computes which tasks, budgets, and empty projects would be deleted for the given cleanup options.
  */
 export function buildBulkDeletePlan(
   tasks: ReadonlyArray<Task>,
   projects: ReadonlyArray<Project>,
+  budgets: ReadonlyArray<ProjectBudget>,
   options: BulkDeleteOptions,
 ): BulkDeletePlan {
   const validation = validateBulkDeleteDateRange(
@@ -177,8 +234,8 @@ export function buildBulkDeletePlan(
   }
 
   const removeEmptyProjects = Boolean(options.removeEmptyProjects);
-  const ignoredSet = new Set(options.ignoredProjectIds ?? []);
-  const projectMap = new Map(projects.map((p) => [p.id, p]));
+  const ignoredSet = new Set((options.ignoredProjectIds ?? []).map(String));
+  const projectMap = new Map(projects.map((p) => [String(p.id), p]));
 
   const totalCountsByProject = new Map<string, number>();
   const deleteCountsByProject = new Map<string, number>();
@@ -186,7 +243,7 @@ export function buildBulkDeletePlan(
   const taskIdsToDelete: string[] = [];
 
   for (const task of tasks) {
-    const projectId = task.projectId;
+    const projectId = String(task.projectId);
     totalCountsByProject.set(
       projectId,
       (totalCountsByProject.get(projectId) ?? 0) + 1,
@@ -208,27 +265,78 @@ export function buildBulkDeletePlan(
     }
   }
 
-  const affectedProjects: AffectedProjectSummary[] = [];
   const projectIdsToDelete: string[] = [];
+  const projectIdsToDeleteSet = new Set<string>();
 
-  for (const [projectId, tasksToDeleteCount] of deleteCountsByProject) {
-    const totalCount = totalCountsByProject.get(projectId) ?? 0;
-    const remainingTaskCount = Math.max(0, totalCount - tasksToDeleteCount);
-    const project = projectMap.get(projectId);
-    const willDeleteProject = Boolean(
-      removeEmptyProjects && project && remainingTaskCount === 0,
-    );
+  if (removeEmptyProjects) {
+    for (const project of projects) {
+      const projectId = String(project.id);
+      if (ignoredSet.has(projectId)) {
+        continue;
+      }
 
-    if (willDeleteProject) {
-      projectIdsToDelete.push(projectId);
+      const totalCount = totalCountsByProject.get(projectId) ?? 0;
+      const toDeleteCount = deleteCountsByProject.get(projectId) ?? 0;
+      const remainingCount = Math.max(0, totalCount - toDeleteCount);
+
+      if (remainingCount === 0) {
+        projectIdsToDelete.push(project.id);
+        projectIdsToDeleteSet.add(projectId);
+      }
+    }
+  }
+
+  const budgetIdsToDelete: string[] = [];
+  const budgetDeleteCountsByProject = new Map<string, number>();
+
+  for (const budget of budgets) {
+    const projectId = String(budget.projectId);
+    if (ignoredSet.has(projectId)) {
+      continue;
     }
 
+    const shouldDelete =
+      projectIdsToDeleteSet.has(projectId) ||
+      isBudgetWithinBounds(
+        budget.startDate,
+        budget.endDate,
+        validation.startDate,
+        validation.endDate,
+      );
+
+    if (shouldDelete) {
+      budgetIdsToDelete.push(budget.id);
+      budgetDeleteCountsByProject.set(
+        projectId,
+        (budgetDeleteCountsByProject.get(projectId) ?? 0) + 1,
+      );
+    }
+  }
+
+  const affectedProjectIds = new Set<string>([
+    ...deleteCountsByProject.keys(),
+    ...projectIdsToDeleteSet,
+    ...budgetDeleteCountsByProject.keys(),
+  ]);
+
+  const affectedProjects: AffectedProjectSummary[] = [];
+
+  for (const projectId of affectedProjectIds) {
+    const tasksToDeleteCount = deleteCountsByProject.get(projectId) ?? 0;
+    const totalCount = totalCountsByProject.get(projectId) ?? 0;
+    const remainingTaskCount = Math.max(0, totalCount - tasksToDeleteCount);
+    const budgetsToDeleteCount =
+      budgetDeleteCountsByProject.get(projectId) ?? 0;
+    const project = projectMap.get(projectId);
+    const willDeleteProject = projectIdsToDeleteSet.has(projectId);
+
     affectedProjects.push({
-      projectId,
+      projectId: project ? String(project.id) : projectId,
       projectName:
         project?.name ?? fallbackNamesByProject.get(projectId) ?? projectId,
       tasksToDeleteCount,
       remainingTaskCount,
+      budgetsToDeleteCount,
       willDeleteProject,
     });
   }
@@ -242,8 +350,10 @@ export function buildBulkDeletePlan(
   return {
     taskIdsToDelete,
     projectIdsToDelete,
+    budgetIdsToDelete,
     affectedProjects,
     totalTasksToDelete: taskIdsToDelete.length,
     totalProjectsToDelete: projectIdsToDelete.length,
+    totalBudgetsToDelete: budgetIdsToDelete.length,
   };
 }
