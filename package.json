@@ -34,7 +34,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tanstack/devtools-vite": "0.8.7",
     "@tanstack/react-devtools": "^0.10.13",
     "@tanstack/react-router-devtools": "^1.167.2",
