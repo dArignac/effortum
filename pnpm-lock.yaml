@@ -284,7 +284,7 @@ importers:
         version: 7.0.1(postcss@8.5.34)
       prettier:
         specifier: ^3.9.9
-        version: 3.10.1
+        version: 3.10.2
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1972,8 +1972,8 @@ packages:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
-  prettier@3.10.1:
-    resolution: {integrity: sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg==}
+  prettier@3.10.2:
+    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -3170,7 +3170,7 @@ snapshots:
       '@tanstack/virtual-file-routes': 1.162.0
       jiti: 2.7.0
       magic-string: 0.30.21
-      prettier: 3.10.1
+      prettier: 3.10.2
       zod: 4.6.5
     transitivePeerDependencies:
       - supports-color
@@ -3892,7 +3892,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.4
 
-  prettier@3.10.1: {}
+  prettier@3.10.2: {}
 
   prop-types@15.8.1:
     dependencies:
