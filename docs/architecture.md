@@ -64,14 +64,16 @@ erDiagram
   (`src/router.tsx`) for HTML document responses.
 - UI layer: routes (`src/routes`) render pages (`src/pages`) composed from reusable components (`src/components`), including the Projects page for
   alphabetically ordered project renaming with per-row save controls and project deletion (supporting zero-task deletion or modal-based task deletion/migration
-  with comment conflict checks), the Budgets page (`BudgetsPage`) for per-project time-bounded budget management, and the Tasks page (`TasksPage`) for
-  per-project task-comment management (renaming task comments and moving tasks between projects via `MoveTaskModal`).
+  with comment conflict checks), the Budgets page (`BudgetsPage`) for per-project time-bounded budget management, the Tasks page (`TasksPage`) for per-project
+  task-comment management (renaming task comments and moving tasks between projects via `MoveTaskModal`), and the Data Cleanup page (`DataCleanupPage`,
+  registered in the sidebar navigation as `Data Cleanup` / `nav-data-cleanup` in `src/routes/index.tsx`) for date-range bulk deletion of tasks and empty
+  projects.
 - State layer: `src/store.ts` is a thin facade that re-exports the composed store from `src/store/index.ts`. The composed store is organized into focused slices
   under `src/store/slices`: `taskSlice`, `projectSlice`, `budgetSlice`, `commentSlice`, `settingsOvertimeSlice`, `uiSlice`, and `loadingMigrationSlice`. This
   keeps domain logic isolated while preserving a single Zustand store for consumers.
 - Persistence layer: `src/db.ts` defines Dexie schema versions and object stores.
 - Domain layer: `src/models` contains strongly typed entities used across store and UI.
-- Logic layer: `src/utils` contains date, time, budget metrics/sorting, filtering, and usage-recency sorting behavior.
+- Logic layer: `src/utils` contains date, time, budget metrics/sorting, filtering, bulk cleanup planning, and usage-recency sorting behavior.
 
 ## Data Flow
 
@@ -115,6 +117,13 @@ erDiagram
   the currently running task (assigning its end time with rounding applied) before starting the new task.
 - Stopping an active task or manually adding a finished task (when no active task is running) resets the task addition row (`AddEntryRow`) and prefills its
   start time with that task's persisted end time via `endTimeOfLastStoppedTask` while keeping end, project, and comment empty and preserving the selected date.
+- Bulk data cleanup (`DataCleanupPage`, backed by `previewDeleteTasksByDateRange` and `deleteTasksByDateRange` in `taskSlice` and `buildBulkDeletePlan` in
+  `src/utils/cleanup.ts`) requires an `End Date` and accepts an optional `Start Date` (targeting tasks with `Start Date <= date <= End Date` inclusive at day
+  precision, or `date <= End Date` when `Start Date` is omitted). Budgets whose full `[startDate, endDate]` timeframe falls within the deletion range are marked
+  for deletion, while partially overlapping budgets are kept unless their project is removed as empty. Users can exclude projects (along with their tasks and
+  budgets) via `Ignore projects` and optionally enable `Remove empty projects` to delete projects with zero remaining tasks (including existing empty projects)
+  along with all of their associated project budgets inside a single Dexie read-write transaction. Deletion executes only after explicit confirmation in a modal
+  that displays task, budget, and project deletion counts.
 
 ## Architectural Invariant Enforcement
 

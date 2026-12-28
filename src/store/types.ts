@@ -3,6 +3,7 @@ import { Project } from "@/models/Project";
 import { ProjectBudget } from "@/models/ProjectBudget";
 import { Settings } from "@/models/Settings";
 import { Task } from "@/models/Task";
+import { BulkDeleteOptions, BulkDeletePlan } from "@/utils/cleanup";
 
 export type TaskInput = Omit<Task, "projectId"> & {
   projectId?: string;
@@ -41,6 +42,12 @@ export interface EffortumStore {
 
   addTask: (task: TaskInput) => Promise<void>;
   updateTask: (id: string, updates: TaskUpdateInput) => Promise<void>;
+  previewDeleteTasksByDateRange: (
+    options: BulkDeleteOptions,
+  ) => Promise<BulkDeletePlan>;
+  deleteTasksByDateRange: (
+    options: BulkDeleteOptions,
+  ) => Promise<BulkDeletePlan>;
   getRecentProjectNames: () => Promise<string[]>;
   getRecentTaskCommentsForProject: (projectId: string) => Promise<string[]>;
 

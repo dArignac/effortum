@@ -4,6 +4,12 @@ import { db } from "@/store/db";
 import { StoreGet, StoreSet, TaskInput, TaskUpdateInput } from "@/store/types";
 import { isRunningTask } from "../../utils/time";
 import {
+  buildBulkDeletePlan,
+  BulkDeleteOptions,
+  BulkDeletePlan,
+  validateBulkDeleteDateRange,
+} from "../../utils/cleanup";
+import {
   sortCommentsByLastUsed,
   sortProjectsByLastUsed,
 } from "../../utils/usageSort";
@@ -41,6 +47,16 @@ function findExistingProject(
     return projects.find((project) => project.name === normalizedProjectName);
   }
   return undefined;
+}
+
+function assertValidBulkDeleteDateRange(options: BulkDeleteOptions): void {
+  const validation = validateBulkDeleteDateRange(
+    options.startDate,
+    options.endDate,
+  );
+  if (!validation.valid) {
+    throw new Error(validation.code);
+  }
 }
 
 export const createTaskSlice = (set: StoreSet, get: StoreGet) => ({
@@ -178,5 +194,75 @@ export const createTaskSlice = (set: StoreSet, get: StoreGet) => ({
     await db.tasks.update(id, taskUpdates);
     const tasks = await db.tasks.toArray();
     set({ tasks });
+  },
+
+  previewDeleteTasksByDateRange: async (
+    options: BulkDeleteOptions,
+  ): Promise<BulkDeletePlan> => {
+    assertValidBulkDeleteDateRange(options);
+
+    const [tasks, projects, budgets] = await Promise.all([
+      db.tasks.toArray(),
+      db.projects.toArray(),
+      db.budgets.toArray(),
+    ]);
+
+    return buildBulkDeletePlan(tasks, projects, budgets, options);
+  },
+
+  deleteTasksByDateRange: async (
+    options: BulkDeleteOptions,
+  ): Promise<BulkDeletePlan> => {
+    assertValidBulkDeleteDateRange(options);
+
+    const plan = await db.transaction(
+      "rw",
+      db.tasks,
+      db.projects,
+      db.budgets,
+      async () => {
+        const [allTasks, allProjects, allBudgets] = await Promise.all([
+          db.tasks.toArray(),
+          db.projects.toArray(),
+          db.budgets.toArray(),
+        ]);
+
+        const nextPlan = buildBulkDeletePlan(
+          allTasks,
+          allProjects,
+          allBudgets,
+          options,
+        );
+
+        if (nextPlan.taskIdsToDelete.length > 0) {
+          await db.tasks.bulkDelete(nextPlan.taskIdsToDelete);
+        }
+
+        if (nextPlan.budgetIdsToDelete.length > 0) {
+          await db.budgets.bulkDelete(nextPlan.budgetIdsToDelete);
+        }
+
+        if (nextPlan.projectIdsToDelete.length > 0) {
+          await db.projects.bulkDelete(nextPlan.projectIdsToDelete);
+        }
+
+        return nextPlan;
+      },
+    );
+
+    if (
+      plan.taskIdsToDelete.length > 0 ||
+      plan.budgetIdsToDelete.length > 0 ||
+      plan.projectIdsToDelete.length > 0
+    ) {
+      const [tasks, projects, budgets] = await Promise.all([
+        db.tasks.toArray(),
+        db.projects.toArray(),
+        db.budgets.toArray(),
+      ]);
+      set({ tasks, projects, budgets });
+    }
+
+    return plan;
   },
 });
